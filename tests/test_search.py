@@ -1,6 +1,6 @@
-import faiss
 import random
 
+import faiss  # noqa: F401  (loaded before torch)
 import pytest
 from sentence_transformers import SentenceTransformer
 

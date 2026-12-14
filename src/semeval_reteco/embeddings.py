@@ -122,7 +122,8 @@ def system_name(model_name, variant, recent_first=False, window=None, max_len=No
     return name
 
 
-def run_dense(model_name, domain, turns, variant, recent_first=False, window=None, max_len=None, prefix=True, rebuild=False, k=100):
+def run_dense(model_name, domain, turns, variant, recent_first=False, window=None, max_len=None, prefix=True,
+              rebuild=False, k=100):
     queries = [build_query(t, variant, recent_first, window, rebuild) for t in turns]
     result_ids, result_scores = search(model_name, domain, encode_queries(model_name, queries, max_len, prefix), k)
     return {t["qid"]: dict(zip(ids, map(float, scores)))

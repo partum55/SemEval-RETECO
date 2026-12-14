@@ -1,9 +1,12 @@
-from semeval_reteco.config import DOMAINS
-from semeval_reteco.data import load_corpus, load_turns, load_qrels
-import re
-import matplotlib.pyplot as plt
-from semeval_reteco.config import ROOT
 import random
+import re
+
+import matplotlib.pyplot as plt
+from transformers import AutoTokenizer
+
+from semeval_reteco.config import DOMAINS, ROOT
+from semeval_reteco.data import load_corpus, load_qrels, load_turns
+
 random.seed(0)
 
 for d in DOMAINS:
@@ -32,8 +35,6 @@ for split in ("train", "dev"):
             counts[depth] += 1
     print(split, counts)
     depth_counts[split] = counts
-
-from transformers import AutoTokenizer
 
 tokenizer = AutoTokenizer.from_pretrained("sentence-transformers/all-MiniLM-L6-v2")
 
@@ -66,9 +67,9 @@ for variant in ("current", "qonly", "history"):
         lengths = [len(ids) for ids in tokenizer(texts)["input_ids"]]
         n = len(lengths)
         mean = round(sum(lengths) / n)
-        over256 = round(100 * sum(l > 256 for l in lengths) / n)
+        over256 = round(100 * sum(x > 256 for x in lengths) / n)
         over256_pct[(variant, depth)] = over256
-        over512 = round(100 * sum(l > 512 for l in lengths) / n)
+        over512 = round(100 * sum(x > 512 for x in lengths) / n)
 
         print(variant, "depth", depth, "-> mean:", mean,
               "-> over 256:", str(over256) + "%",
@@ -88,8 +89,8 @@ for d in DOMAINS:
     mean = round(sum(lengths) / n)
     median = lengths[n // 2]
     p95 = lengths[int(n * 0.95)]
-    over256 = round(100 * sum(l > 256 for l in lengths) / n)
-    over512 = round(100 * sum(l > 512 for l in lengths) / n)
+    over256 = round(100 * sum(x > 256 for x in lengths) / n)
+    over512 = round(100 * sum(x > 512 for x in lengths) / n)
 
     print(d, "-> mean:", mean,
           "-> median:", median,
@@ -97,7 +98,7 @@ for d in DOMAINS:
           "-> over 256:", str(over256) + "%",
           "-> over 512:", str(over512) + "%")
 
-    
+
 
 def words(text):
     return set(w for w in re.findall(r"[a-z]+", text.lower()) if len(w) > 3)

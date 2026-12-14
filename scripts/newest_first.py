@@ -111,21 +111,25 @@ def main():
             lines.append(f"| {name} | " + " | ".join(f"{x:.4f}" for x in row) + " |")
 
     rng = np.random.default_rng(0)
-    lines += ["", f"## Paired difference in nDCG@10 (A − B), {RESAMPLES:,} conversation-level bootstrap resamples, 95% CI", "",
+    lines += ["",
+        f"## Paired difference in nDCG@10 (A − B), {RESAMPLES:,} conversation-level bootstrap resamples, 95% CI", "",
         "No setting was fitted on dev, so pooling train and dev is not optimistic.", "",
         "| A | B | split | Δ | 95% CI |", "|---|---|---|---|---|"]
     for a, b in PAIRS:
         for label, splits in (("dev", ("dev",)), ("train+dev", SPLITS)):
-            deltas = {d: {q: per_topic[a, s][d][q] - per_topic[b, s][d][q] for s in splits for q in per_topic[a, s][d]}
+            deltas = {
+                d: {q: per_topic[a, s][d][q] - per_topic[b, s][d][q] for s in splits for q in per_topic[a, s][d]}
                 for d in DOMAINS}
             point, low, high = paired_bootstrap(deltas, rng)
             lines.append(f"| {a} | {b} | {label} | {point:+.4f} | [{low:+.4f}, {high:+.4f}] |")
 
-    lines += ["", f"## Query length: share of history queries over {ENCODERS[MODEL]['max_len']} tokens (train + dev)", "",
+    lines += ["",
+        f"## Query length: share of history queries over {ENCODERS[MODEL]['max_len']} tokens (train + dev)", "",
         "| depth | queries | > limit | median tokens |", "|---|---|---|---|"]
     for b in BUCKETS[1:]:
         counts = np.array(n_tokens["dev"].get(b, []) + n_tokens["train"].get(b, []))
-        lines.append(f"| {b} | {len(counts)} | {np.mean(counts > ENCODERS[MODEL]['max_len']):.1%} | {np.median(counts):.0f} |")
+        over = np.mean(counts > ENCODERS[MODEL]["max_len"])
+        lines.append(f"| {b} | {len(counts)} | {over:.1%} | {np.median(counts):.0f} |")
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
