@@ -1,0 +1,128 @@
+{
+  "systems": {
+    "bge-base-qonly": {
+      "all": 0.3222,
+      "T1": 0.3084,
+      "T2": 0.3046,
+      "T3": 0.3341,
+      "T4": 0.3652,
+      "T5+": 0.3406
+    },
+    "hybrid-qonly": {
+      "all": 0.3525,
+      "T1": 0.3314,
+      "T2": 0.3451,
+      "T3": 0.3631,
+      "T4": 0.3941,
+      "T5+": 0.3571
+    },
+    "rerank-qonly": {
+      "all": 0.4,
+      "T1": 0.3987,
+      "T2": 0.4005,
+      "T3": 0.4136,
+      "T4": 0.4207,
+      "T5+": 0.3058
+    },
+    "rerank-ft-baseline-qonly": {
+      "all": 0.2831,
+      "T1": 0.3021,
+      "T2": 0.2878,
+      "T3": 0.2772,
+      "T4": 0.2767,
+      "T5+": 0.2565
+    },
+    "rerank-ft-qonly": {
+      "all": 0.4378,
+      "T1": 0.4515,
+      "T2": 0.4131,
+      "T3": 0.445,
+      "T4": 0.449,
+      "T5+": 0.4822
+    },
+    "rerank-ft-baseline-fused-qonly": {
+      "all": 0.3276,
+      "T1": 0.3239,
+      "T2": 0.3235,
+      "T3": 0.3317,
+      "T4": 0.3505,
+      "T5+": 0.3279
+    },
+    "rerank-ft-fused-qonly": {
+      "all": 0.493,
+      "T1": 0.4731,
+      "T2": 0.4541,
+      "T3": 0.5168,
+      "T4": 0.5589,
+      "T5+": 0.5509
+    }
+  },
+  "comparisons": [
+    {
+      "a": "rerank-ft-qonly",
+      "b": "rerank-ft-baseline-qonly",
+      "question": "fine-tuning, same settings (the main question)",
+      "diff": 0.1547,
+      "ci95": [
+        0.1255,
+        0.1838
+      ],
+      "verdict": "A better"
+    },
+    {
+      "a": "rerank-ft-qonly",
+      "b": "bge-base-qonly",
+      "question": "fine-tuned re-ranker vs its candidates",
+      "diff": 0.1156,
+      "ci95": [
+        0.0832,
+        0.1475
+      ],
+      "verdict": "A better"
+    },
+    {
+      "a": "rerank-ft-baseline-qonly",
+      "b": "bge-base-qonly",
+      "question": "unadapted re-ranker vs its candidates",
+      "diff": -0.0391,
+      "ci95": [
+        -0.0639,
+        -0.0141
+      ],
+      "verdict": "B better"
+    },
+    {
+      "a": "rerank-ft-fused-qonly",
+      "b": "rerank-ft-baseline-fused-qonly",
+      "question": "fine-tuning, hybrid candidates + RRF w=0.7",
+      "diff": 0.1654,
+      "ci95": [
+        0.1388,
+        0.1922
+      ],
+      "verdict": "A better"
+    },
+    {
+      "a": "rerank-ft-fused-qonly",
+      "b": "hybrid-qonly",
+      "question": "fine-tuned + RRF vs its candidates",
+      "diff": 0.1405,
+      "ci95": [
+        0.1148,
+        0.1666
+      ],
+      "verdict": "A better"
+    },
+    {
+      "a": "rerank-ft-fused-qonly",
+      "b": "rerank-qonly",
+      "question": "fine-tuned base vs the final system (m3)",
+      "diff": 0.093,
+      "ci95": [
+        0.069,
+        0.1163
+      ],
+      "verdict": "A better"
+    }
+  ]
+}
