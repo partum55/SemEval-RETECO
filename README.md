@@ -10,10 +10,11 @@ cross-encoder and a reasoning LLM: dev nDCG@10 0.322 → 0.553 without gold answ
 [![License](https://img.shields.io/badge/license-MIT-1f2328?style=flat-square)](LICENSE)
 
 <p>
-  <a href="#setup">Setup</a> •
-  <a href="#how-to-run">How to run</a> •
+  <a href="#the-pipeline">Pipeline</a> •
   <a href="#results">Results</a> •
   <a href="#conclusions">Conclusions</a> •
+  <a href="#quick-start-the-final-system-on-any-split">Quick start</a> •
+  <a href="#getting-started">Reproduce</a> •
   <a href="#project-structure">Structure</a>
 </p>
 
@@ -36,10 +37,14 @@ A user asks a series of related questions. For every question (a turn) we must f
 answer it. The hard part is that later questions depend on earlier ones. "Is it really that easy for dirt to get in if
 there's oil on those parts?" only makes sense if you know the conversation was about lubricating drone motors.
 
-This repository contains a BM25 baseline, two pre-trained dense retrievers (MiniLM and bge-base) with a FAISS index,
-an evaluation that matches the official scorer, experiments on how to use the conversation history, a first error
-analysis, and the final system: BM25 + bge-base fused by reciprocal rank fusion, re-ranked by a fine-tuned
-cross-encoder (bge-reranker-v2-m3), with a reasoning LLM (ReasonRank-7B) re-ordering the top 20.
+What is in this repository:
+
+- **First stage:** BM25 (the official settings) and two pre-trained dense retrievers (MiniLM, bge-base) with FAISS,
+  fused into a hybrid by weighted reciprocal rank fusion.
+- **Re-ranking:** cross-encoders (unadapted and fine-tuned on the training conversations) and a reasoning LLM
+  (ReasonRank-7B) over the top 20.
+- **Evaluation:** matches the official scorer; every claim is a paired bootstrap over conversations with a 95% CI.
+- **Studies:** how to give the conversation history to each model, context length, error analysis.
 
 ## Team
 
@@ -99,142 +104,6 @@ Each turn has a list of relevant ("gold") documents. A turn id looks like `ex_30
 its domain. Data exploration: [`results/eda/`](results/eda/), [turns per depth](results/figures/turn_depth.png),
 [long queries per depth](results/figures/query_length.png).
 
-## What you need
-
-- [uv](https://docs.astral.sh/uv/), which installs Python 3.12 and all packages for you.
-  Windows: `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`. macOS/Linux: see the uv website.
-- About 2 GB of disk space: the data is ~0.3 GB, the document vectors ~1.2 GB.
-- A Hugging Face account in the `reteco-team` organisation with a read token, to download the shared
-  document vectors. Only needed for the dense (MiniLM, bge-base) parts.
-- A GPU is optional. With an NVIDIA GPU (Windows gets the CUDA build of torch automatically) or an Apple Silicon
-  Mac, the dense steps take minutes. On a CPU everything still runs, just slower. BM25 runs on the CPU anyway.
-- On macOS, torch and faiss in one process can crash. Run with
-  `OMP_NUM_THREADS=1 KMP_DUPLICATE_LIB_OK=TRUE TOKENIZERS_PARALLELISM=false`.
-
-## Setup
-
-```bash
-git clone https://github.com/partum55/SemEval-RETECO.git
-cd SemEval-RETECO
-uv sync
-uv run hf download DataScience-UIBK/RETECO-SemEval2027 --repo-type dataset --include "track2_recor/*" --local-dir data/reteco
-uv run hf auth login
-uv run hf download reteco-team/reteco-embeddings --repo-type dataset --local-dir data/emb
-uv run pytest
-```
-
-`uv run pytest` runs 116 tests; the ones that need the data or the vectors are skipped if those are not downloaded.
-The document vectors were made once with `scripts/encode_corpus.py` and shared, so there is no need to encode
-507k documents again.
-
-## How to run
-
-Run everything from the repo root. A single dense run, for example:
-
-```bash
-uv run python scripts/run_dense.py --model bge-base --variants current qonly history
-```
-
-It prints the scores and saves the results. To reproduce every number in this README, run these in order
-(times for a laptop with a GTX 1650):
-
-<details>
-<summary>Show all commands</summary>
-
-```bash
-uv run python scripts/eda.py                 # data statistics and two EDA figures
-uv run python scripts/bm25_baseline.py       # ~4 min: BM25 with the official settings
-uv run python scripts/bm25_grid.py           # ~1 h on CPU: BM25 settings search
-
-uv run python scripts/run_dense.py --model minilm   --variants current qonly history     # dense baselines
-uv run python scripts/run_dense.py --model bge-base --variants current qonly history
-uv run python scripts/run_dense.py --model minilm   --variants history --rebuild         # context-length study
-uv run python scripts/run_dense.py --model minilm   --variants history --recent-first
-uv run python scripts/run_dense.py --model minilm   --variants history --query-max-len 512
-uv run python scripts/run_dense.py --model bge-base --variants history --rebuild
-uv run python scripts/run_dense.py --model bge-base --variants history --recent-first
-
-uv run python scripts/dense_grid.py --model minilm      # ~5 min: query settings search
-uv run python scripts/dense_grid.py --model bge-base    # ~15 min
-
-uv run python scripts/run_fusion.py --systems bm25-qonly bge-base-qonly --name hybrid-qonly       # weights tuned on train
-uv run python scripts/run_fusion.py --systems bm25-history bge-base-history --name hybrid-history
-uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-qonly --mode q-last2 --budget 128 --depth 50 \
-    --fuse-weight 0.7 --name rerank-qonly                                    # GPU: ~15 min on a T4
-uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-history --mode q-last2 --budget 128 --depth 50 \
-    --fuse-weight 0.5 --name rerank-history                                  # see results/rerank/experiments.md
-uv run python scripts/latency.py --depths 20 50                              # re-ranking time per turn
-
-uv run python scripts/mine_negatives.py                                      # fine-tuning, GPU: ~12 min on a T4
-uv run --with datasets --with accelerate python scripts/train_reranker.py
-uv run python scripts/run_rerank.py --model <model> --first-stage hybrid-qonly --mode q-all --budget 256 --depth 50 \
-    --fuse-weight 0.7 --name rerank-ft-fused-qonly
-uv run python scripts/finetune_report.py                                     # see results/finetune/report.md
-
-uv run python scripts/run_rerank.py --model reteco-team/reranker-m3-ft --first-stage hybrid-qonly --mode q-all \
-    --budget 1000000 --depth 100 --max-length 1024 --name rerank-m3ft-qonly  # fine-tuned m3, ~2 min on an H100
-uv run python scripts/run_fusion.py --systems hybrid-qonly rerank-m3ft-qonly --weights 0.3 0.7 --k 60 --split dev \
-    --name rerank-m3ft-fused-qonly
-uv run --with vllm==0.35.0 --with ftfy python scripts/run_llm_rerank.py --first-stage rerank-m3ft-qonly \
-    --name rerank-rr-qonly                                                   # ReasonRank-7B, ~3 min on an H100
-uv run python scripts/run_fusion.py --systems rerank-m3ft-qonly rerank-rr-qonly --weights 0.5 0.5 --k 60 --split dev \
-    --name rerank-rr-mix-qonly
-
-uv run python scripts/sample_errors.py       # picks 30 dev turns for the error analysis
-uv run python scripts/make_tables.py         # all tables and figures; also updates the table in this README
-uv run python scripts/check_official.py      # optional, ~10 min: checks every run with the official tools
-```
-
-</details>
-
-The final cross-encoder system on a new split, from scratch (q-only, no gold answers needed; the fine-tuned model is
-the private `reteco-team/reranker-m3-ft`, so `uv run hf auth login` first):
-`uv run python scripts/predict.py --split test` writes `results/predict/test/<domain>.run`.
-
-Most scripts have a short note at the top saying what they do and what they write. Lint with `uv run ruff check`.
-
-## Project structure
-
-<details>
-<summary>Show directory tree</summary>
-
-```text
-SemEval-RETECO/
-├── src/semeval_reteco/      the library, one file per job
-│   ├── config.py            paths, the 11 domains, the splits
-│   ├── data.py              reads documents, conversation turns and relevance labels
-│   ├── queries.py           builds the query text for a turn (current / q-only / history)
-│   ├── bm25.py              BM25 search, same settings as the official baseline
-│   ├── embeddings.py        dense models: encode documents and queries, FAISS search
-│   ├── evaluate.py          metrics per turn, averages, run files, metrics files
-│   ├── stats.py             bootstrap test: "is A really better than B?"
-│   ├── fusion.py            weighted reciprocal rank fusion of several runs
-│   ├── rerank_query.py      the query text a re-ranker reads (question + recent history)
-│   ├── rerank.py            cross-encoder re-ranking of first-stage candidates
-│   ├── llm_rerank.py        listwise re-ranking with a reasoning LLM (ReasonRank-7B): prompt and answer parsing
-│   └── finetune.py          training data for the re-ranker: hard negatives, groups, held-out conversations
-├── scripts/                 the steps you run (see "How to run")
-├── notebooks/               the Kaggle notebooks the re-ranker experiments and fine-tuning ran in
-├── tests/                   116 tests (pytest)
-├── results/                 everything here is made by the scripts
-│   ├── tables/              main results, by depth, by domain, comparisons, context length, error types
-│   ├── figures/             plots used in this README and the slides
-│   ├── metrics/             the score of every turn for every system (all tables are built from these)
-│   ├── bm25/                BM25 baseline and BM25 settings search
-│   ├── dense_grid/          dense query settings search
-│   ├── rerank/              re-ranker experiments, train subset, latency, prototype report (stage 3)
-│   ├── finetune/            re-ranker fine-tuning: report, training log, dev results
-│   ├── error_analysis/      the 30 sampled turns and their error labels; zero_turns/ sheets for two annotators
-│   └── eda/                 data statistics
-├── data/                    downloaded data and vectors (not in git)
-├── pyproject.toml, uv.lock  packages and their exact versions
-└── README.md
-```
-
-</details>
-
-Run files (the ranked lists, `results/runs/`) are not in git; the scripts recreate them.
-
 ## The pipeline
 
 ```
@@ -249,8 +118,14 @@ query text for each turn          the same text for every retriever
    ▼
 top 100 documents per turn        saved in the official run format
    │
-   ├──► fusion: BM25 + bge-base by weighted reciprocal rank fusion (hybrid)
-   └──► re-ranker: bge-reranker-v2-m3 reads (query, document) pairs of the top 50, fused back with the hybrid
+   ▼
+hybrid: BM25 + bge-base by weighted reciprocal rank fusion (Recall@100 0.808 → 0.850)
+   │
+   ▼
+re-ranker: fine-tuned bge-reranker-v2-m3 reads (query, document) pairs of the top 100
+   │
+   ▼
+ReasonRank-7B re-orders the top 20; fused 50/50 with the re-ranker → final ranking
    │
    ▼
 scores per turn → averages per domain → average over the 11 domains → tables, tests, figures
@@ -263,15 +138,10 @@ scores per turn → averages per domain → average over the 11 domains → tabl
    - **history**: the question plus the earlier questions and their answers. This is how the official baseline
      uses the history, but these answers are the dataset's gold answers, which a real system would not have.
      So q-only is the realistic setting, and we always report both.
-3. **Search.** Each retriever returns the 100 best documents.
-4. **Score** every turn and average.
-
-## Baseline: BM25
-
-BM25 scores a document by the query words it contains, giving more weight to rare words. We use the organizers'
-own settings (k1 = 0.9, b = 0.4, the same tokenizer and stemmer) and reproduce their numbers: dev 0.1819 vs the
-official 0.1827 for the current turn, and 0.4377 vs 0.4379 with history. The tiny difference comes from how equal
-scores are ordered.
+3. **Search.** Each retriever returns the 100 best documents; the hybrid fuses BM25 and bge-base.
+4. **Re-rank** the hybrid list: a cross-encoder scores every (query, document) pair, then the LLM re-orders the
+   top 20.
+5. **Score** every turn and average.
 
 ## Models
 
@@ -295,17 +165,20 @@ encoded once; at search time only the query is encoded and FAISS returns the clo
 - **Macro average**: average each domain first, then average the 11 domains, so each domain counts the same.
   This is the leaderboard rule.
 - Results are also split **by turn depth** (T1 … T5+) and **by domain**.
-- **Settings are chosen on train and reported on dev**, so the dev numbers are not tuned to dev.
+- **Settings are chosen on train and reported on dev**, so the dev numbers are not tuned to dev. The exception is
+  the last re-ranking step: fine-tuned re-rankers and ReasonRank have no usable train scores and were compared on dev
+  (see Limitations).
 - "A is better than B" is checked with a **paired bootstrap over whole conversations** (95% confidence intervals,
   CI). If the CI includes 0, we call it a tie.
-- `scripts/check_official.py` runs the official format checker and scorer on all 330 run files: all are valid and
+- **BM25 matches the organizers:** with their settings (k1 = 0.9, b = 0.4, same tokenizer and stemmer) dev is 0.1819
+  vs the official 0.1827 for the current turn, and 0.4377 vs 0.4379 with history (ties are ordered differently).
+- `scripts/check_official.py` runs the official format checker and scorer on all 330 first-stage run files: all are valid and
   the official nDCG@10 matches ours.
 
 ## Results
 
 Dev split, macro average over the 11 domains. Grid-selected rows appear only where a settings search on train
-picked something other than the default.
-
+picked something other than the default. "—" in the train column: the system was run on dev only.
 
 <!-- main-table -->
 | query | retriever | dev nDCG@10 | dev MAP@10 | dev Recall@10 | dev Recall@100 | dev MRR | train nDCG@10 |
@@ -332,7 +205,6 @@ picked something other than the default.
 | history (gold answers) | BM25 + bge-base (RRF) | 0.4551 | 0.3593 | 0.6362 | 0.9032 | 0.4583 | 0.4949 |
 | history (gold answers) | hybrid → m3 re-ranker | 0.4557 | 0.3588 | 0.6350 | 0.9032 | 0.4632 | — |
 <!-- /main-table -->
-
 
 ![nDCG@10 by turn depth](results/figures/ndcg_by_depth.png)
 
@@ -399,8 +271,152 @@ More: [all tables](results/tables/) (by depth, by domain, comparisons, context l
 ## Next steps
 
 - ReasonRank with a sliding window over the top 100, as in its paper (about 9 times the cost).
-- Label the 106 turns every system misses (`results/error_analysis/zero_turns/`, two annotators per 20 turns).
-- A larger error analysis with two annotators.
+- A larger error analysis: label the 106 turns every midterm system misses (`results/error_analysis/zero_turns/`,
+  20 of them by two annotators, to measure agreement).
+
+## Getting started
+
+### What you need
+
+- [uv](https://docs.astral.sh/uv/), which installs Python 3.12 and all packages for you.
+  Windows: `powershell -c "irm https://astral.sh/uv/install.ps1 | iex"`. macOS/Linux: see the uv website.
+- About 2 GB of disk space: the data is ~0.3 GB, the document vectors ~1.2 GB.
+- A Hugging Face account in the `reteco-team` organisation with a read token, to download the shared
+  document vectors. Only needed for the dense (MiniLM, bge-base) parts.
+- A GPU is optional. With an NVIDIA GPU (Windows gets the CUDA build of torch automatically) or an Apple Silicon
+  Mac, the dense steps take minutes. On a CPU everything still runs, just slower. BM25 runs on the CPU anyway.
+- On macOS, torch and faiss in one process can crash. Run with
+  `OMP_NUM_THREADS=1 KMP_DUPLICATE_LIB_OK=TRUE TOKENIZERS_PARALLELISM=false`.
+
+### Setup
+
+```bash
+git clone https://github.com/partum55/SemEval-RETECO.git
+cd SemEval-RETECO
+uv sync
+uv run hf download DataScience-UIBK/RETECO-SemEval2027 --repo-type dataset --include "track2_recor/*" --local-dir data/reteco
+uv run hf auth login
+uv run hf download reteco-team/reteco-embeddings --repo-type dataset --local-dir data/emb
+uv run pytest
+```
+
+`uv run pytest` runs 118 tests; the ones that need the data or the vectors are skipped if those are not downloaded.
+The document vectors were made once with `scripts/encode_corpus.py` and shared, so there is no need to encode
+507k documents again.
+
+### Quick start: the final system on any split
+
+```bash
+uv run python scripts/predict.py --split dev     # hybrid -> fine-tuned m3 -> RRF; prints dev nDCG@10 0.5194
+```
+
+It writes `results/predict/<split>/<domain>.run` in the official run format. Only earlier questions are used, so
+it runs on the test split as it is. The fine-tuned model is the private `reteco-team/reranker-m3-ft`
+(`uv run hf auth login` first); a GPU is recommended (~2 min on an H100).
+
+### Reproduce everything
+
+Run everything from the repo root. A single dense run, for example:
+
+```bash
+uv run python scripts/run_dense.py --model bge-base --variants current qonly history
+```
+
+It prints the scores and saves the results. To reproduce every number in this README, run these in order
+(times for a laptop with a GTX 1650):
+
+<details>
+<summary>Show all commands</summary>
+
+```bash
+uv run python scripts/eda.py                 # data statistics and two EDA figures
+uv run python scripts/bm25_baseline.py       # ~4 min: BM25 with the official settings
+uv run python scripts/bm25_grid.py           # ~1 h on CPU: BM25 settings search
+
+uv run python scripts/run_dense.py --model minilm   --variants current qonly history     # dense baselines
+uv run python scripts/run_dense.py --model bge-base --variants current qonly history
+uv run python scripts/run_dense.py --model minilm   --variants history --rebuild         # context-length study
+uv run python scripts/run_dense.py --model minilm   --variants history --recent-first
+uv run python scripts/run_dense.py --model minilm   --variants history --query-max-len 512
+uv run python scripts/run_dense.py --model bge-base --variants history --rebuild
+uv run python scripts/run_dense.py --model bge-base --variants history --recent-first
+
+uv run python scripts/dense_grid.py --model minilm      # ~5 min: query settings search
+uv run python scripts/dense_grid.py --model bge-base    # ~15 min
+
+uv run python scripts/run_fusion.py --systems bm25-qonly bge-base-qonly --name hybrid-qonly       # weights tuned on train
+uv run python scripts/run_fusion.py --systems bm25-history bge-base-history --name hybrid-history
+uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-qonly --mode q-last2 --budget 128 --depth 50 \
+    --fuse-weight 0.7 --name rerank-qonly                                    # GPU: ~15 min on a T4
+uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-history --mode q-last2 --budget 128 --depth 50 \
+    --fuse-weight 0.5 --name rerank-history                                  # see results/rerank/experiments.md
+uv run python scripts/latency.py --depths 20 50                              # re-ranking time per turn
+
+uv run python scripts/mine_negatives.py                                      # fine-tuning, GPU: ~12 min on a T4
+uv run --with datasets --with accelerate python scripts/train_reranker.py
+uv run python scripts/run_rerank.py --model <model> --first-stage hybrid-qonly --mode q-all --budget 256 --depth 50 \
+    --fuse-weight 0.7 --name rerank-ft-fused-qonly
+uv run python scripts/finetune_report.py                                     # see results/finetune/report.md
+
+uv run python scripts/run_rerank.py --model reteco-team/reranker-m3-ft --first-stage hybrid-qonly --mode q-all \
+    --budget 1000000 --depth 100 --max-length 1024 --name rerank-m3ft-qonly  # fine-tuned m3, ~2 min on an H100
+uv run python scripts/run_fusion.py --systems hybrid-qonly rerank-m3ft-qonly --weights 0.3 0.7 --k 60 --split dev \
+    --name rerank-m3ft-fused-qonly
+uv run --with vllm==0.35.0 --with ftfy python scripts/run_llm_rerank.py --first-stage rerank-m3ft-qonly \
+    --name rerank-rr-qonly                                                   # ReasonRank-7B, ~3 min on an H100
+uv run python scripts/run_fusion.py --systems rerank-m3ft-qonly rerank-rr-qonly --weights 0.5 0.5 --k 60 --split dev \
+    --name rerank-rr-mix-qonly
+
+uv run python scripts/sample_errors.py       # picks 30 dev turns for the error analysis
+uv run python scripts/make_tables.py         # all tables and figures; also updates the table in this README
+uv run python scripts/check_official.py      # optional, ~10 min: checks every run with the official tools
+```
+
+</details>
+
+Most scripts have a short note at the top saying what they do and what they write. Lint with `uv run ruff check`.
+
+## Project structure
+
+<details>
+<summary>Show directory tree</summary>
+
+```text
+SemEval-RETECO/
+├── src/semeval_reteco/      the library, one file per job
+│   ├── config.py            paths, the 11 domains, the splits
+│   ├── data.py              reads documents, conversation turns and relevance labels
+│   ├── queries.py           builds the query text for a turn (current / q-only / history)
+│   ├── bm25.py              BM25 search, same settings as the official baseline
+│   ├── embeddings.py        dense models: encode documents and queries, FAISS search
+│   ├── evaluate.py          metrics per turn, averages, run files, metrics files
+│   ├── stats.py             bootstrap test: "is A really better than B?"
+│   ├── fusion.py            weighted reciprocal rank fusion of several runs
+│   ├── rerank_query.py      the query text a re-ranker reads (question + recent history)
+│   ├── rerank.py            cross-encoder re-ranking of first-stage candidates
+│   ├── llm_rerank.py        listwise re-ranking with a reasoning LLM (ReasonRank-7B): prompt and answer parsing
+│   └── finetune.py          training data for the re-ranker: hard negatives, groups, held-out conversations
+├── scripts/                 the steps you run (see "Getting started")
+├── notebooks/               the Kaggle notebooks the re-ranker experiments and fine-tuning ran in
+├── tests/                   118 tests (pytest)
+├── results/                 everything here is made by the scripts
+│   ├── tables/              main results, by depth, by domain, comparisons, context length, error types
+│   ├── figures/             plots used in this README and the slides
+│   ├── metrics/             the score of every turn for every system (all tables are built from these)
+│   ├── bm25/                BM25 baseline and BM25 settings search
+│   ├── dense_grid/          dense query settings search
+│   ├── rerank/              re-ranker experiments, train subset, latency, prototype report (stage 3)
+│   ├── finetune/            re-ranker fine-tuning: report, training log, dev results
+│   ├── error_analysis/      the 30 sampled turns and their error labels; zero_turns/ sheets for two annotators
+│   └── eda/                 data statistics
+├── data/                    downloaded data and vectors (not in git)
+├── pyproject.toml, uv.lock  packages and their exact versions
+└── README.md
+```
+
+</details>
+
+Run files (the ranked lists, `results/runs/`) are not in git; the scripts recreate them.
 
 ## Data and license
 
