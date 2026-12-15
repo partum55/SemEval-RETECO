@@ -3,6 +3,7 @@ import pytest
 
 from semeval_reteco.evaluate import read_run, write_run
 from semeval_reteco.rerank import (
+    fuse,
     predict,
     rerank,
     rerank_run,
@@ -98,6 +99,27 @@ def test_order_survives_write_and_read(tmp_path):
     write_run(tmp_path / "x.run", out, "x")
     assert list(read_run(tmp_path / "x.run")["c1_turn_1"]) == list(out["c1_turn_1"])
 
+def test_fuse_weight_zero_and_one_give_the_two_runs():
+    first = {"q": {"a": 3.0, "b": 2.0, "c": 1.0}}
+    reranked = {"q": {"c": 3.0, "a": 2.0, "b": 1.0}}
+    assert list(fuse(first, reranked, 0.0)["q"]) == ["a", "b", "c"]
+    assert list(fuse(first, reranked, 1.0)["q"]) == ["c", "a", "b"]
+
+
+def test_fuse_prefers_documents_both_runs_rank_high():
+    first = {"q": {f"d{i}": float(10 - i) for i in range(10)}}  # d0 first
+    reranked = {"q": {"d9": 10.0, "d1": 9.0, **{f"d{i}": float(8 - i) for i in range(2, 9)}, "d0": -1.0}}
+    order = list(fuse(first, reranked, 0.5)["q"])
+    assert order[0] == "d1"  # 2nd in both runs beats d0 (1st, then last) and d9 (last, then 1st)
+    assert set(order) == set(first["q"])
+    scores = list(fuse(first, reranked, 0.5)["q"].values())
+    assert all(a > b for a, b in zip(scores, scores[1:]))
+
+
+def test_fuse_ties_keep_the_first_stage_order():
+    first = {"q": {"a": 2.0, "b": 1.0}}
+    reranked = {"q": {"b": 2.0, "a": 1.0}}  # mirror image: equal fused scores at weight 0.5
+    assert list(fuse(first, reranked, 0.5)["q"]) == ["a", "b"]
 
 def test_model_names():
     assert resolve("bgebase") == "BAAI/bge-reranker-base"

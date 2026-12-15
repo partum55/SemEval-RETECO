@@ -1,13 +1,17 @@
 """Re-ranks first-stage candidates with a cross-encoder, on all 11 domains of one split.
 
 Run: uv run python scripts/run_rerank.py --first-stage bge-base-qonly --model bgebase --mode q-all --budget 256 \
-        --depth 50 --split dev [--qids-file results/rerank/train_subset.txt] [--name rerank-qonly]
+        --depth 50 --split dev [--fuse-weight 0.6] [--qids-file results/rerank/train_subset.txt] [--name rerank-qonly]
 Make the train subset once: uv run python scripts/run_rerank.py --write-subset results/rerank/train_subset.txt
 
 Reads results/runs/<domain>/<split>_<first-stage>.run (made by bm25_baseline.py / run_dense.py / run_fusion.py).
 Writes results/runs/<domain>/<split>_<name>.run and scores per turn to results/metrics/<name>.csv.
-Without --name the system is called x-rerank-<model>-<first-stage>-<mode>-b<budget>-d<depth>-<split>[-<qids file>].
+With --fuse-weight w the re-ranked run is fused with the first stage (weighted RRF, k=60, via fusion.rrf) and
+the fused run is what gets written.
+Without --name the system is called x-rerank-<model>-<first-stage>-<mode>-b<budget>-d<depth>[-rrf<w>]-<split>
+[-<qids file>].
 """
+
 import argparse
 import time
 from pathlib import Path
@@ -19,6 +23,7 @@ from semeval_reteco.rerank import (
     BATCH_SIZE,
     DEFAULT_DEPTH,
     DEFAULT_MODEL,
+    fuse,
     load_reranker,
     rerank_run,
     sample_subset,
@@ -62,6 +67,8 @@ def main():
     parser.add_argument("--split", default="dev", choices=SPLITS)
     parser.add_argument("--qids-file", help="only these turns (lines: domain<TAB>qid)")
     parser.add_argument("--name", help="system name for the run files and metrics/<name>.csv")
+    parser.add_argument("--fuse-weight", type=float,
+    help="fuse with the first stage: weight of the re-ranker in weighted RRF (0..1)")
     parser.add_argument("--batch-size", type=int, help="default: by model (rerank.BATCH_SIZE), 64 for other models")
     parser.add_argument("--write-subset", metavar="PATH", help="write the train subset (60 turns per depth, seed 0)")
     args = parser.parse_args()
@@ -71,9 +78,12 @@ def main():
         return
     if not args.first_stage:
         parser.error("--first-stage is required")
+    if args.fuse_weight is not None and not 0 <= args.fuse_weight <= 1:
+        parser.error("--fuse-weight must be between 0 and 1")
 
     model_key = short_name(args.model)
-    name = args.name or (f"x-rerank-{model_key}-{args.first_stage}-{args.mode}-b{args.budget}-d{args.depth}"
+    fused = f"-rrf{args.fuse_weight:g}" if args.fuse_weight is not None else ""
+    name = args.name or (f"x-rerank-{model_key}-{args.first_stage}-{args.mode}-b{args.budget}-d{args.depth}{fused}"
         f"-{args.split}" + (f"-{Path(args.qids_file).stem}" if args.qids_file else ""))
     batch_size = args.batch_size or BATCH_SIZE.get(model_key, 64)
     wanted = read_qids(args.qids_file) if args.qids_file else None
@@ -81,7 +91,7 @@ def main():
     model = load_reranker(args.model)
 
     start = time.time()
-    reranked, first = {}, {}
+    reranked, first, final = {}, {}, {}
     n_turns = 0
     for domain in DOMAINS:
         turns = load_turns(domain, args.split)
@@ -98,17 +108,21 @@ def main():
         texts = {d: x for d, x in zip(ids, texts) if d in needed}
 
         out = rerank_run(run, turns, texts, model, args.mode, args.budget, args.depth, batch_size)
-        write_run(RUNS_DIR / domain / f"{args.split}_{name}.run", out, name)
-        reranked[domain, args.split] = topic_scores(out, qrels)
+        result = fuse(run, out, args.fuse_weight) if args.fuse_weight is not None else out
+        write_run(RUNS_DIR / domain / f"{args.split}_{name}.run", result, name)
         first[domain, args.split] = topic_scores(run, qrels)
+        reranked[domain, args.split] = topic_scores(out, qrels)
+        final[domain, args.split] = topic_scores(result, qrels)
         n_turns += len(turns)
         print(f"{domain}: {len(turns)} turns, {time.time() - start:.0f}s", flush=True)
-    save_metrics(name, reranked)
+    save_metrics(name, final)
 
     print(f"\n{name}: {n_turns} {args.split} turns, {time.time() - start:.0f}s, batch {batch_size}")
     print("system       " + "  ".join(f"{m:>9}" for m in METRICS.values()) + "  nDCG@10 " + " ".join(BUCKETS[1:]))
     report("first stage", first)
     report("re-ranked", reranked)
+    if args.fuse_weight is not None:
+        report(f"fused w={args.fuse_weight:g}", final)
 
 
 if __name__ == "__main__":

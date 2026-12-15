@@ -2,13 +2,15 @@
 
 The query text comes from rerank_query.build_rerank_query, the same text fine-tuning trains on.
 Only the top `depth` candidates of a turn are re-scored; the rest stay below them in first-stage order.
-Equal re-ranker scores keep the first-stage order.
+Equal re-ranker scores keep the first-stage order. `fuse` combines the re-ranked run with the first stage by
+weighted reciprocal rank fusion (fusion.rrf).
 """
 import random
 from collections import defaultdict
 from functools import cache
 
 from semeval_reteco.evaluate import bucket
+from semeval_reteco.fusion import rrf
 from semeval_reteco.rerank_query import DEFAULT_BUDGET, DEFAULT_MODE, MAX_LENGTH, build_rerank_query
 
 RERANKERS = {
@@ -101,6 +103,12 @@ def rerank_run(run, turns, texts, model, mode=DEFAULT_MODE, budget=DEFAULT_BUDGE
         out[qid] = {d: float(len(order) - i) for i, d in enumerate(order)}
     return out
 
+def fuse(first, reranked, weight, k=60):
+    """Fuses the first stage with the re-ranked run by weighted RRF (fusion.rrf): the first stage gets weight
+    1 - weight, the re-ranked run gets weight. 0 gives the first stage, 1 the re-ranked run; ties keep the
+    first-stage order. Returns a run with strictly decreasing scores for the turns in `reranked`."""
+    first = {qid: first.get(qid, {}) for qid in reranked}
+    return rrf([first, reranked], [1 - weight, weight], k=k)
 
 def sample_subset(turns, per_bucket=60, seed=0):
     """(domain, qid) pairs: `per_bucket` turns from each depth T1..T5+, drawn from all domains together."""
