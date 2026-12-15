@@ -43,11 +43,22 @@ cross-encoder (bge-reranker-v2-m3), with a reasoning LLM (ReasonRank-7B) re-orde
 
 ## Team
 
-| Name | Part |
-|---|---|
-| Daryna Horetska | data loading, data exploration (EDA), encoding the documents, FAISS search |
-| Nazar Mykhailyshchuk | query building, evaluation and run files, BM25 baseline, check against the official scorer |
-| Daryna Antoniuk | dense retrieval runs, grid searches, context-length study, comparison tables, error analysis, README |
+<table>
+<tr>
+<td align="center" valign="top" width="33%">
+<a href="https://github.com/DarynaHoretska"><img src="https://github.com/DarynaHoretska.png?size=120" width="90" alt="Daryna Horetska"><br><b>Daryna Horetska</b></a><br>
+<sub>📦 data loading &amp; EDA<br>🧮 document encoding, FAISS search<br>🔁 cross-encoder re-ranker experiments</sub>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://github.com/partum55"><img src="https://github.com/partum55.png?size=120" width="90" alt="Nazar Mykhailyshchuk"><br><b>Nazar Mykhailyshchuk</b></a><br>
+<sub>🧩 query building, BM25 baseline<br>📏 evaluation, official scorer check<br>🚀 hybrid fusion, fine-tuned m3, ReasonRank, CI</sub>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://github.com/darynaantoniuk"><img src="https://github.com/darynaantoniuk.png?size=120" width="90" alt="Daryna Antoniuk"><br><b>Daryna Antoniuk</b></a><br>
+<sub>🔍 dense runs &amp; grid searches<br>📊 context length, tables, error analysis<br>🎯 re-ranker fine-tuning</sub>
+</td>
+</tr>
+</table>
 
 Mentors: Marta Sumyk, Oleksandr Kosovan.
 
