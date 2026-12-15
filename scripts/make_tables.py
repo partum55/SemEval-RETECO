@@ -37,7 +37,10 @@ REGIMES = {"current": "current", "qonly": "q-only", "history": "history (gold an
 STAGES = {"hybrid": "BM25 + bge-base (RRF)", "rerank": "hybrid → m3 re-ranker",
     "rerank-ft-fused": "hybrid → fine-tuned bge-reranker-base", "rerank-m3ft-fused": "hybrid → fine-tuned m3",
     "rerank-rr-mix": "hybrid → fine-tuned m3 + ReasonRank-7B (top 20)"}  # dev-only CSVs allowed
-COLORS = {"bm25": "#2a78d6", "minilm": "#eb6834", "bge-base": "#1baf7a"}
+COLORS = {"bm25": "#2a78d6", "minilm": "#eb6834", "bge-base": "#1baf7a", "hybrid": "#8a5cf5", "rerank": "#d6336c",
+    "rerank-m3ft-fused": "#e8a317", "rerank-rr-mix": "#0b0b0b"}
+PLOT_STAGES = {"hybrid": "hybrid", "rerank": "m3", "rerank-m3ft-fused": "fine-tuned m3",
+    "rerank-rr-mix": "+ ReasonRank"}
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 COMPARISONS = [
@@ -117,6 +120,11 @@ def systems_for(regime, tuned=True):
     return [r for r in rows if metrics(r[0])]
 
 
+def stages_for(regime, labels=STAGES):
+    """(system, stage, label) of the later stages that have results for this query regime (dev only)."""
+    return [(f"{s}-{regime}", s, label) for s, label in labels.items() if (METRICS_DIR / f"{s}-{regime}.csv").exists()]
+
+
 def main_table():
     rows = []
     for regime, regime_label in REGIMES.items():
@@ -140,7 +148,7 @@ def by_depth_table(split):
             counts["all"] += 1
             counts[bucket(turn["qid"])] += 1
     rows = [[REGIMES[regime], label, *(f"{score(metrics(s), (split,), b):.4f}" for b in BUCKETS)]
-        for regime in REGIMES for s, _, label in systems_for(regime)]
+        for regime in REGIMES for s, _, label in systems_for(regime) + (stages_for(regime) if split == "dev" else [])]
     return table(["query", "retriever", *(f"{b} (n={counts[b]})" for b in BUCKETS)], rows)
 
 
@@ -252,7 +260,7 @@ def plot_by_depth():
     for ax, (regime, regime_label) in zip(axes, REGIMES.items()):
         style(ax)
         ends = []
-        for system, retriever, label in systems_for(regime, False):
+        for system, retriever, label in systems_for(regime, False) + stages_for(regime, PLOT_STAGES):
             ys = [score(metrics(system), ("dev",), b) for b in BUCKETS[1:]]
             ax.plot(BUCKETS[1:], ys, color=COLORS[retriever], linewidth=2, marker="o", markersize=7, label=label)
             ends.append([ys[-1], label])
@@ -266,7 +274,7 @@ def plot_by_depth():
         ax.set_xlabel("turn depth", color=MUTED)
         ax.set_xlim(-0.3, len(BUCKETS) - 1.2)
     axes[0].set_ylabel("dev nDCG@10 (macro over 11 domains)", color=MUTED)
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=3, frameon=False)
+    fig.legend(*axes[1].get_legend_handles_labels(), loc="lower center", ncol=7, frameon=False)
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(FIGURES / "ndcg_by_depth.png", dpi=150)
 
@@ -326,6 +334,8 @@ def main():
     plot_context_length()
 
     readme = README.read_text(encoding="utf-8")
+    if "<!-- main-table -->" not in readme:
+        raise SystemExit("README.md has no <!-- main-table --> ... <!-- /main-table --> block to update")
     block = "<!-- main-table -->\n" + "\n".join(main_lines) + "\n<!-- /main-table -->"
     README.write_text(re.sub(r"<!-- main-table -->.*?<!-- /main-table -->", lambda _: block, readme, flags=re.DOTALL),
         encoding="utf-8")

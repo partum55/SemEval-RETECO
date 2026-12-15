@@ -283,6 +283,7 @@ Dev split, macro average over the 11 domains. Grid-selected rows appear only whe
 picked something other than the default.
 
 
+<!-- main-table -->
 | query | retriever | dev nDCG@10 | dev MAP@10 | dev Recall@10 | dev Recall@100 | dev MRR | train nDCG@10 |
 |---|---|---|---|---|---|---|---|
 | current | BM25 | 0.1819 | 0.1353 | 0.2782 | 0.5551 | 0.1844 | 0.1846 |
@@ -293,12 +294,20 @@ picked something other than the default.
 | q-only | BM25, grid-selected | 0.3015 | 0.2376 | 0.4275 | 0.7390 | 0.3036 | 0.3091 |
 | q-only | MiniLM | 0.2913 | 0.2172 | 0.4195 | 0.7574 | 0.3130 | 0.3164 |
 | q-only | bge-base | 0.3222 | 0.2410 | 0.4765 | 0.8076 | 0.3271 | 0.3640 |
+| q-only | BM25 + bge-base (RRF) | 0.3525 | 0.2689 | 0.5171 | 0.8503 | 0.3512 | 0.3852 |
+| q-only | hybrid → m3 re-ranker | 0.4000 | 0.3109 | 0.5605 | 0.8503 | 0.4147 | — |
+| q-only | hybrid → fine-tuned bge-reranker-base | 0.4930 | 0.4017 | 0.6507 | 0.8503 | 0.5121 | — |
+| q-only | hybrid → fine-tuned m3 | 0.5194 | 0.4254 | 0.6831 | 0.8503 | 0.5320 | — |
+| q-only | hybrid → fine-tuned m3 + ReasonRank-7B (top 20) | 0.5532 | 0.4644 | 0.6987 | 0.8503 | 0.5749 | — |
 | history (gold answers) | BM25 | 0.4377 | 0.3610 | 0.5639 | 0.8240 | 0.4613 | 0.4543 |
 | history (gold answers) | BM25, grid-selected | 0.4330 | 0.3532 | 0.5647 | 0.8326 | 0.4583 | 0.4573 |
 | history (gold answers) | MiniLM | 0.3413 | 0.2583 | 0.4852 | 0.8014 | 0.3598 | 0.3735 |
 | history (gold answers) | MiniLM, grid-selected | 0.3474 | 0.2659 | 0.4865 | 0.8069 | 0.3697 | 0.3840 |
 | history (gold answers) | bge-base | 0.3862 | 0.3006 | 0.5398 | 0.8542 | 0.3950 | 0.4413 |
 | history (gold answers) | bge-base, grid-selected | 0.3874 | 0.3020 | 0.5407 | 0.8526 | 0.3961 | 0.4439 |
+| history (gold answers) | BM25 + bge-base (RRF) | 0.4551 | 0.3593 | 0.6362 | 0.9032 | 0.4583 | 0.4949 |
+| history (gold answers) | hybrid → m3 re-ranker | 0.4557 | 0.3588 | 0.6350 | 0.9032 | 0.4632 | — |
+<!-- /main-table -->
 
 
 ![nDCG@10 by turn depth](results/figures/ndcg_by_depth.png)

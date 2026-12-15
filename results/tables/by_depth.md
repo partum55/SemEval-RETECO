@@ -14,12 +14,19 @@ Macro average over the 11 domains (each domain counts equally, like the leaderbo
 | q-only | BM25, grid-selected | 0.3015 | 0.2736 | 0.2974 | 0.3201 | 0.3222 | 0.2683 |
 | q-only | MiniLM | 0.2913 | 0.2805 | 0.2784 | 0.2879 | 0.3351 | 0.2880 |
 | q-only | bge-base | 0.3222 | 0.3084 | 0.3046 | 0.3341 | 0.3652 | 0.3406 |
+| q-only | BM25 + bge-base (RRF) | 0.3525 | 0.3314 | 0.3451 | 0.3631 | 0.3941 | 0.3571 |
+| q-only | hybrid → m3 re-ranker | 0.4000 | 0.3987 | 0.4005 | 0.4136 | 0.4207 | 0.3058 |
+| q-only | hybrid → fine-tuned bge-reranker-base | 0.4930 | 0.4731 | 0.4541 | 0.5168 | 0.5589 | 0.5509 |
+| q-only | hybrid → fine-tuned m3 | 0.5194 | 0.5043 | 0.4991 | 0.5322 | 0.5541 | 0.5442 |
+| q-only | hybrid → fine-tuned m3 + ReasonRank-7B (top 20) | 0.5532 | 0.5355 | 0.5384 | 0.5746 | 0.5821 | 0.5368 |
 | history (gold answers) | BM25 | 0.4377 | 0.2619 | 0.4979 | 0.5087 | 0.4978 | 0.4355 |
 | history (gold answers) | BM25, grid-selected | 0.4330 | 0.2420 | 0.4911 | 0.5119 | 0.5006 | 0.4499 |
 | history (gold answers) | MiniLM | 0.3413 | 0.2805 | 0.3375 | 0.3713 | 0.4070 | 0.3219 |
 | history (gold answers) | MiniLM, grid-selected | 0.3474 | 0.2805 | 0.3375 | 0.3786 | 0.4286 | 0.3254 |
 | history (gold answers) | bge-base | 0.3862 | 0.3084 | 0.3752 | 0.4260 | 0.4778 | 0.3965 |
 | history (gold answers) | bge-base, grid-selected | 0.3874 | 0.3084 | 0.3752 | 0.4260 | 0.4778 | 0.4055 |
+| history (gold answers) | BM25 + bge-base (RRF) | 0.4551 | 0.3299 | 0.4851 | 0.5131 | 0.5321 | 0.4438 |
+| history (gold answers) | hybrid → m3 re-ranker | 0.4557 | 0.3699 | 0.4695 | 0.4925 | 0.5299 | 0.3942 |
 
 ## train
 
