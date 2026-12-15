@@ -46,16 +46,40 @@ cross-encoder (bge-reranker-v2-m3), with a reasoning LLM (ReasonRank-7B) re-orde
 <table>
 <tr>
 <td align="center" valign="top" width="33%">
-<a href="https://github.com/DarynaHoretska"><img src="https://github.com/DarynaHoretska.png?size=120" width="90" alt="Daryna Horetska"><br><b>Daryna Horetska</b></a><br>
-<sub>📦 data loading &amp; EDA<br>🧮 document encoding, FAISS search<br>🔁 cross-encoder re-ranker experiments</sub>
+<img src="https://github.com/DarynaHoretska.png?size=120" width="90" alt="Daryna Horetska"><br>
+<b>Daryna Horetska</b><br>
+<a href="https://github.com/DarynaHoretska">@DarynaHoretska</a>
+<div align="left">
+<ul>
+<li>data loading &amp; EDA</li>
+<li>document encoding, FAISS search</li>
+<li>cross-encoder re-ranker experiments</li>
+</ul>
+</div>
 </td>
 <td align="center" valign="top" width="33%">
-<a href="https://github.com/partum55"><img src="https://github.com/partum55.png?size=120" width="90" alt="Nazar Mykhailyshchuk"><br><b>Nazar Mykhailyshchuk</b></a><br>
-<sub>🧩 query building, BM25 baseline<br>📏 evaluation, official scorer check<br>🚀 hybrid fusion, fine-tuned m3, ReasonRank, CI</sub>
+<img src="https://github.com/partum55.png?size=120" width="90" alt="Nazar Mykhailyshchuk"><br>
+<b>Nazar Mykhailyshchuk</b><br>
+<a href="https://github.com/partum55">@partum55</a>
+<div align="left">
+<ul>
+<li>query building, BM25 baseline</li>
+<li>evaluation, official scorer check</li>
+<li>hybrid fusion, fine-tuned m3, ReasonRank, CI</li>
+</ul>
+</div>
 </td>
 <td align="center" valign="top" width="33%">
-<a href="https://github.com/darynaantoniuk"><img src="https://github.com/darynaantoniuk.png?size=120" width="90" alt="Daryna Antoniuk"><br><b>Daryna Antoniuk</b></a><br>
-<sub>🔍 dense runs &amp; grid searches<br>📊 context length, tables, error analysis<br>🎯 re-ranker fine-tuning</sub>
+<img src="https://github.com/darynaantoniuk.png?size=120" width="90" alt="Daryna Antoniuk"><br>
+<b>Daryna Antoniuk</b><br>
+<a href="https://github.com/darynaantoniuk">@darynaantoniuk</a>
+<div align="left">
+<ul>
+<li>dense runs &amp; grid searches</li>
+<li>context length, tables, error analysis</li>
+<li>re-ranker fine-tuning</li>
+</ul>
+</div>
 </td>
 </tr>
 </table>
