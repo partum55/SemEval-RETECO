@@ -17,3 +17,9 @@ Paired difference in macro nDCG@10, 10,000 bootstrap resamples of whole conversa
 | grid-selected vs default | `bge-base-history-tuned` | `bge-base-history` | +0.0012 | [-0.0014, +0.0042] | no clear difference |
 | grid-selected k1, b vs official | `bm25-qonly-tuned` | `bm25-qonly` | +0.0095 | [+0.0039, +0.0150] | A better |
 | grid-selected k1, b vs official | `bm25-history-tuned` | `bm25-history` | -0.0047 | [-0.0122, +0.0026] | no clear difference |
+| BM25 + bge-base fusion vs bge-base, q-only | `hybrid-qonly` | `bge-base-qonly` | +0.0303 | [+0.0139, +0.0468] | A better |
+| BM25 + bge-base fusion vs BM25, history | `hybrid-history` | `bm25-history` | +0.0174 | [-0.0028, +0.0378] | no clear difference |
+| m3 re-ranker vs best single retriever, q-only | `rerank-qonly` | `bge-base-qonly` | +0.0778 | [+0.0545, +0.1020] | A better |
+| m3 re-ranker vs its own candidates, q-only | `rerank-qonly` | `hybrid-qonly` | +0.0475 | [+0.0286, +0.0668] | A better |
+| m3 re-ranker vs best single retriever, history | `rerank-history` | `bm25-history` | +0.0180 | [-0.0082, +0.0436] | no clear difference |
+| m3 re-ranker vs its own candidates, history | `rerank-history` | `hybrid-history` | +0.0006 | [-0.0152, +0.0153] | no clear difference |

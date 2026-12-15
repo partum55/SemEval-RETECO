@@ -7,9 +7,10 @@ A user asks a series of related questions. For every question (a turn) we must f
 answer it. The hard part is that later questions depend on earlier ones. "Is it really that easy for dirt to get in if
 there's oil on those parts?" only makes sense if you know the conversation was about lubricating drone motors.
 
-This repository contains the midterm work: a BM25 baseline, two pre-trained dense retrievers (MiniLM and bge-base)
-with a FAISS index, an evaluation that matches the official scorer, experiments on how to use the conversation
-history, and a first error analysis.
+This repository contains a BM25 baseline, two pre-trained dense retrievers (MiniLM and bge-base) with a FAISS index,
+an evaluation that matches the official scorer, experiments on how to use the conversation history, a first error
+analysis, and the final system: BM25 + bge-base fused by reciprocal rank fusion, re-ranked by a cross-encoder
+(bge-reranker-v2-m3).
 
 ## Team
 
@@ -58,7 +59,7 @@ uv run hf download reteco-team/reteco-embeddings --repo-type dataset --local-dir
 uv run pytest
 ```
 
-`uv run pytest` runs 38 tests; the ones that need the data or the vectors are skipped if those are not downloaded.
+`uv run pytest` runs 105 tests; the ones that need the data or the vectors are skipped if those are not downloaded.
 The document vectors were made once with `scripts/encode_corpus.py` and shared, so there is no need to encode
 507k documents again.
 
@@ -89,10 +90,21 @@ uv run python scripts/run_dense.py --model bge-base --variants history --recent-
 uv run python scripts/dense_grid.py --model minilm      # ~5 min: query settings search
 uv run python scripts/dense_grid.py --model bge-base    # ~15 min
 
+uv run python scripts/run_fusion.py --systems bm25-qonly bge-base-qonly --name hybrid-qonly       # weights tuned on train
+uv run python scripts/run_fusion.py --systems bm25-history bge-base-history --name hybrid-history
+uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-qonly --mode q-last2 --budget 128 --depth 50 \
+    --fuse-weight 0.7 --name rerank-qonly                                    # GPU: ~15 min on a T4
+uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-history --mode q-last2 --budget 128 --depth 50 \
+    --fuse-weight 0.5 --name rerank-history                                  # see results/rerank/experiments.md
+uv run python scripts/latency.py --depths 20 50                              # re-ranking time per turn
+
 uv run python scripts/sample_errors.py       # picks 30 dev turns for the error analysis
 uv run python scripts/make_tables.py         # all tables and figures; also updates the table in this README
 uv run python scripts/check_official.py      # optional, ~10 min: checks every run with the official tools
 ```
+
+The final system on a new split, from scratch (q-only, no gold answers needed):
+`uv run python scripts/predict.py --split test` writes `results/predict/test/<domain>.run`.
 
 Most scripts have a short note at the top saying what they do and what they write. Lint with `uv run ruff check`.
 
@@ -107,15 +119,20 @@ SemEval-RETECO/
 │   ├── bm25.py              BM25 search, same settings as the official baseline
 │   ├── embeddings.py        dense models: encode documents and queries, FAISS search
 │   ├── evaluate.py          metrics per turn, averages, run files, metrics files
-│   └── stats.py             bootstrap test: "is A really better than B?"
+│   ├── stats.py             bootstrap test: "is A really better than B?"
+│   ├── fusion.py            weighted reciprocal rank fusion of several runs
+│   ├── rerank_query.py      the query text a re-ranker reads (question + recent history)
+│   └── rerank.py            cross-encoder re-ranking of first-stage candidates
 ├── scripts/                 the steps you run (see "How to run")
-├── tests/                   38 tests (pytest)
+├── notebooks/               the Kaggle notebook the re-ranker experiments ran in
+├── tests/                   105 tests (pytest)
 ├── results/                 everything here is made by the scripts
 │   ├── tables/              main results, by depth, by domain, comparisons, context length, error types
 │   ├── figures/             plots used in this README and the slides
 │   ├── metrics/             the score of every turn for every system (all tables are built from these)
 │   ├── bm25/                BM25 baseline and BM25 settings search
 │   ├── dense_grid/          dense query settings search
+│   ├── rerank/              re-ranker experiments, train subset, latency
 │   ├── error_analysis/      the 30 sampled turns and their error labels
 │   ├── eda/                 data statistics
 │   └── newest_first/        first newest-first experiment (MiniLM only)
@@ -139,6 +156,9 @@ query text for each turn          the same text for every retriever
    │
    ▼
 top 100 documents per turn        saved in the official run format
+   │
+   ├──► fusion: BM25 + bge-base by weighted reciprocal rank fusion (hybrid)
+   └──► re-ranker: bge-reranker-v2-m3 reads (query, document) pairs of the top 50, fused back with the hybrid
    │
    ▼
 scores per turn → averages per domain → average over the 11 domains → tables, tests, figures
@@ -167,8 +187,9 @@ scores are ordered.
 |---|---|---|---|
 | all-MiniLM-L6-v2 | 22M parameters | 256 tokens | small, fast, a standard first dense model |
 | bge-base-en-v1.5 | 110M parameters | 512 tokens | strong retrieval model for its size, made for search queries, reads longer queries |
+| bge-reranker-v2-m3 | 568M parameters | 512 tokens per pair | cross-encoder re-ranker; the only one we tried that beats its candidates when the query has history |
 
-Both are used as they are, without training ("unadapted"). Documents were
+All are used as they are, without training ("unadapted"). Documents were
 encoded once; at search time only the query is encoded and FAISS returns the closest documents.
 
 ## How we measure
@@ -213,7 +234,8 @@ picked something other than the default.
 
 More: [all tables](results/tables/) (by depth, by domain, comparisons, context length, error types),
 [BM25 settings search](results/bm25/grid.md), [dense settings search](results/dense_grid/),
-[context-length figure](results/figures/context_length.png).
+[context-length figure](results/figures/context_length.png), [re-ranker experiments](results/rerank/experiments.md),
+[re-ranker latency](results/rerank/latency.md).
 
 ## Conclusions
 
@@ -227,7 +249,7 @@ More: [all tables](results/tables/) (by depth, by domain, comparisons, context l
    bge-base beats MiniLM in every case (+0.03 to +0.05, CIs above 0).
 3. **Dense models find the right documents but rank them badly.** bge-base has more relevant documents in its
    top 100 than BM25 in every row (Recall@100, e.g. 0.808 vs 0.730 with earlier questions, 0.854 vs 0.824 with
-   history), even where its nDCG@10 is lower. A re-ranker could move them up; that is the next stage.
+   history), even where its nDCG@10 is lower.
 4. **Long queries: reading more helps, reordering does not.** MiniLM cuts queries after 256 tokens, which happens
    to almost every history query from turn 4 on. Letting it read 512 tokens helps (+0.024 on turns 4 and 5+, CI
    above 0). Putting the newest turns first, so the oldest are cut instead (the fix planned in the proposal), does
@@ -239,6 +261,10 @@ More: [all tables](results/tables/) (by depth, by domain, comparisons, context l
    the most common reasons are the right page but the wrong passage (8) and unclear references such as
    "those pores" (8), then wrong wording (4), questions that need reasoning (4), topic changes (3) and doubtful
    gold labels (3) ([error types](results/tables/error_types.md)).
+7. **Fusion and re-ranking pay off without gold answers.** With earlier questions only, the BM25 + bge-base hybrid
+   beats bge-base by +0.030 (CI above 0), and the m3 re-ranker over the hybrid reaches 0.4000: +0.078 over bge-base
+   and +0.048 over its own candidates (CIs above 0), at about 0.8 s per turn on a T4. With the gold-answer history
+   the hybrid already gets 0.4551 and the re-ranker adds nothing (+0.001).
 
 ## Limitations
 
@@ -253,13 +279,12 @@ More: [all tables](results/tables/) (by depth, by domain, comparisons, context l
 - **Top 100 only.** Runs keep 100 documents per turn (the official baseline keeps 1000). This does not change
   nDCG@10 or Recall@100. MRR is computed over these 100.
 - **Small error sample.** 30 turns show which kinds of errors exist, not how often each happens.
-- **No training yet.** Both dense models are used as they are; adapting them comes after the midterm.
+- **No training yet.** All models are used as they are, without fine-tuning on the training conversations.
 
 ## Next steps
 
-- A cross-encoder re-ranker (e.g. bge-reranker) over the top 100 of bge-base, BM25 and a mix of both.
-- Find the best way to give the conversation history to the re-ranker.
-- Fine-tune on the training conversations with hard negatives (wrong documents from our own top 100).
+- Fine-tune the re-ranker on the training conversations with hard negatives (wrong documents from our own top 100).
+- An LLM re-ranker over the top 20 of the cross-encoder.
 - A larger error analysis with two annotators.
 
 ## Data and license

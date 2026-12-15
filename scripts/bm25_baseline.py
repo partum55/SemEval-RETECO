@@ -2,12 +2,10 @@
 
 Run: uv run python scripts/bm25_baseline.py
 
-Writes run files to results/runs/, scores per turn to results/metrics/bm25-*.csv,
-and tables and a plot to results/bm25/.
+Writes run files to results/runs/, scores per turn to results/metrics/bm25-*.csv
+and tables to results/bm25/baseline.md.
 """
 import time
-
-import matplotlib.pyplot as plt
 
 from semeval_reteco.bm25 import Bm25, run_bm25
 from semeval_reteco.config import DOMAINS, ROOT, SPLITS
@@ -25,26 +23,8 @@ from semeval_reteco.queries import VARIANTS
 
 RUNS_DIR = ROOT / "results" / "runs"
 OUT = ROOT / "results" / "bm25" / "baseline.md"
-PLOT = ROOT / "results" / "bm25" / "ndcg_by_depth.png"
 
 NOTE = {"current": "current", "qonly": "q-only", "last2": "last2 (gold answers)", "history": "history (gold answers)"}
-
-
-def plot_by_depth(results):
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
-    for ax, split in zip(axes, ("dev", "train")):
-        for variant in VARIANTS:
-            ys = [macro(results[variant, split], b)["nDCG@10"] for b in BUCKETS[1:]]
-            ax.plot(BUCKETS[1:], ys, marker="o", linestyle="--" if variant in ("last2", "history") else "-",
-                label=NOTE[variant])
-        ax.set_title(f"BM25, {split} (macro over 11 domains)")
-        ax.set_xlabel("turn depth")
-        ax.grid(alpha=0.3)
-    axes[0].set_ylabel("nDCG@10")
-    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=len(VARIANTS))
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
-    PLOT.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(PLOT, dpi=150)
 
 
 def main():
@@ -89,7 +69,6 @@ def main():
             row = [macro(results[variant, split], b)["nDCG@10"] for b in BUCKETS]
             lines.append(f"| {NOTE[variant]} | " + " | ".join(f"{x:.4f}" for x in row) + " |")
 
-    plot_by_depth(results)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))

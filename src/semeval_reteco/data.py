@@ -32,10 +32,10 @@ def load_turns(domain, split):
                 "query": t["query"],
                 "prev_queries": list(prev_queries),
                 "prev_qa": list(prev_qa),
-                "gold_history": t["conversation_history"],
+                "gold_history": t.get("conversation_history", ""),
             })
             prev_queries.append(t["query"])
-            prev_qa.append((t["query"], t["answer"]))
+            prev_qa.append((t["query"], t.get("answer", "")))  # test has no answers
     return turns
 
 

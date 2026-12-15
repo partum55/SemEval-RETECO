@@ -34,6 +34,7 @@ README = ROOT / "README.md"
 
 RETRIEVERS = {"bm25": "BM25", "minilm": "MiniLM", "bge-base": "bge-base"}
 REGIMES = {"current": "current", "qonly": "q-only", "history": "history (gold answers)"}
+STAGES = {"hybrid": "BM25 + bge-base (RRF)", "rerank": "hybrid → m3 re-ranker"}  # dev-only CSVs allowed
 COLORS = {"bm25": "#2a78d6", "minilm": "#eb6834", "bge-base": "#1baf7a"}
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
@@ -51,6 +52,12 @@ COMPARISONS = [
     ("bge-base-history-tuned", "bge-base-history", "grid-selected vs default"),
     ("bm25-qonly-tuned", "bm25-qonly", "grid-selected k1, b vs official"),
     ("bm25-history-tuned", "bm25-history", "grid-selected k1, b vs official"),
+    ("hybrid-qonly", "bge-base-qonly", "BM25 + bge-base fusion vs bge-base, q-only"),
+    ("hybrid-history", "bm25-history", "BM25 + bge-base fusion vs BM25, history"),
+    ("rerank-qonly", "bge-base-qonly", "m3 re-ranker vs best single retriever, q-only"),
+    ("rerank-qonly", "hybrid-qonly", "m3 re-ranker vs its own candidates, q-only"),
+    ("rerank-history", "bm25-history", "m3 re-ranker vs best single retriever, history"),
+    ("rerank-history", "hybrid-history", "m3 re-ranker vs its own candidates, history"),
 ]
 
 CONTEXT = {
@@ -109,6 +116,12 @@ def main_table():
             m = metrics(system)
             rows.append([regime_label, label, *(f"{score(m, ('dev',), metric=n):.4f}" for n in METRICS.values()),
                 f"{score(m, ('train',)):.4f}"])
+        for stage, label in STAGES.items():
+            if (METRICS_DIR / f"{stage}-{regime}.csv").exists():
+                m = metrics(f"{stage}-{regime}")
+                train = f"{score(m, ('train',)):.4f}" if (DOMAINS[0], "train") in m else "—"
+                rows.append([regime_label, label, *(f"{score(m, ('dev',), metric=n):.4f}" for n in METRICS.values()),
+                    train])
     return table(["query", "retriever", *(f"dev {n}" for n in METRICS.values()), "train nDCG@10"], rows)
 
 

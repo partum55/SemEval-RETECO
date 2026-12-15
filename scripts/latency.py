@@ -4,7 +4,7 @@ Run: uv run python scripts/latency.py [--model m3] [--depths 20 50] [--turns 30]
 
 Candidates: bge-base-qonly runs (results/runs/). Query: rerank_query mode q-last2, budget 128, as in the final
 system. Turns are drawn from all dev turns with seed 0; the first turn is a warm-up and not timed.
-Writes results/latency.md: one section per device, so runs on a GPU and on a CPU sit side by side.
+Writes results/rerank/latency.md: one section per device, so runs on a GPU and on a CPU sit side by side.
 """
 import argparse
 import platform
@@ -20,7 +20,7 @@ from semeval_reteco.evaluate import read_run
 from semeval_reteco.rerank import BATCH_SIZE, load_reranker, rerank_run, resolve, short_name
 
 RUNS_DIR = ROOT / "results" / "runs"
-OUT = ROOT / "results" / "latency.md"
+OUT = ROOT / "results" / "rerank" / "latency.md"
 FIRST_STAGE, MODE, BUDGET = "bge-base-qonly", "q-last2", 128
 
 

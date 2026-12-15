@@ -41,6 +41,7 @@ dev = [
 # uv run ruff check   (pycodestyle errors/warnings, pyflakes, import order)
 [tool.ruff]
 line-length = 120
+extend-exclude = ["notebooks"]  # Kaggle run logs, not library code
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I"]
