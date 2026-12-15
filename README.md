@@ -418,6 +418,13 @@ SemEval-RETECO/
 
 Run files (the ranked lists, `results/runs/`) are not in git; the scripts recreate them.
 
+## AI usage
+
+We used [Claude Code](https://www.anthropic.com/claude-code) (Anthropic) as a coding assistant: to write and refactor
+code, to format code and documents, and to draft parts of this README. The team decided what to run and reviewed
+the changes. Every number in this repository comes from the scripts here, is checked by the tests and the bootstrap,
+and can be reproduced with the commands in [Getting started](#getting-started).
+
 ## Data and license
 
 Data: RECOR (Ali et al., Findings of ACL 2026), CC-BY-SA-4.0, via the official RETECO release. Code: MIT license.
