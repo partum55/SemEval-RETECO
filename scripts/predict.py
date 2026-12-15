@@ -1,12 +1,14 @@
-"""Final system: hybrid q-only candidates -> bge-reranker-v2-m3 -> fused with the candidates.
+"""Final cross-encoder system: hybrid q-only candidates -> fine-tuned bge-reranker-v2-m3 -> fused with the candidates.
 
-Run: uv run python scripts/predict.py --split test   (GPU recommended: ~43k (query, doc) pairs per 858 turns)
+Run: uv run python scripts/predict.py --split test   (GPU: ~2 min on an H100 for 858 turns)
 
     cands    = rrf([bm25-qonly, bge-base-qonly], [0.4, 0.6], k=10)   weights and k tuned on train (run_fusion.py)
-    reranked = m3 over the top 50, query q-last2, 128 tokens          chosen on train (results/rerank/)
-    final    = fuse(cands, reranked, 0.7)
+    reranked = fine-tuned m3 over the top 100, all earlier questions, 1024 tokens per pair
+    final    = fuse(cands, reranked, 0.7)                             dev nDCG@10 0.5194
 
-Only earlier questions are used (no gold answers), so it runs on test as on dev.
+Only earlier questions are used (no gold answers), so it runs on test as on dev. The model is the private
+reteco-team/reranker-m3-ft (hf auth login first) or a local copy (--model). The ReasonRank step on top
+(scripts/run_llm_rerank.py, dev 0.553) needs a 7B LLM and is left out here.
 Writes results/predict/<split>/<domain>.run; when the split has qrels, also prints macro nDCG@10.
 """
 import argparse
@@ -20,7 +22,8 @@ from semeval_reteco.fusion import rrf
 from semeval_reteco.rerank import fuse, load_reranker, rerank_run
 
 OUT = ROOT / "results" / "predict"
-TAG = "reteco-hybrid-m3"
+MODEL = "reteco-team/reranker-m3-ft"
+TAG = "reteco-hybrid-m3ft"
 
 
 def predict(domain, turns, model):
@@ -28,16 +31,17 @@ def predict(domain, turns, model):
         [0.4, 0.6], k=10)
     needed = {d for docs in cands.values() for d in docs}
     texts = {d: x for d, x in zip(*load_corpus(domain)) if d in needed}
-    reranked = rerank_run(cands, turns, texts, model, mode="q-last2", budget=128, depth=50, batch_size=32)
+    reranked = rerank_run(cands, turns, texts, model, mode="q-all", budget=10**6, depth=100, batch_size=64)
     return fuse(cands, reranked, 0.7)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--split", default="test", help="reads benchmark_<split>.json of every domain")
+    parser.add_argument("--model", default=MODEL, help="Hugging Face id or local folder of the fine-tuned m3")
     args = parser.parse_args()
 
-    model = load_reranker("m3")
+    model = load_reranker(args.model, max_length=1024)
     results = {}
     for domain in DOMAINS:
         turns = load_turns(domain, args.split)

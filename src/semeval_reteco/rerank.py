@@ -48,18 +48,19 @@ def load_reranker(name=DEFAULT_MODEL, max_length=MAX_LENGTH):
 
 def predict(model, pairs, batch_size):
     """Scores (query, doc) pairs. Pairs are sent longest first, so batches need little padding; the scores come
-    back in the input order. On a GPU the model runs in fp16."""
+    back in the input order. On a GPU the model runs in fp16. Scores are raw logits: a sigmoid squeezes a confident
+    (fine-tuned) model's best documents to 1.0 in fp16 and turns their order into ties."""
     if not pairs:
         return []
     order = sorted(range(len(pairs)), key=lambda i: -(len(pairs[i][0]) + len(pairs[i][1])))
     batch = [pairs[i] for i in order]
-    device = getattr(model, "device", None)
-    if getattr(device, "type", None) == "cuda":
-        import torch
+    import torch
+    kwargs = dict(batch_size=batch_size, show_progress_bar=False, activation_fn=torch.nn.Identity())
+    if getattr(getattr(model, "device", None), "type", None) == "cuda":
         with torch.autocast("cuda", dtype=torch.float16):
-            scores = model.predict(batch, batch_size=batch_size, show_progress_bar=False)
+            scores = model.predict(batch, **kwargs)
     else:
-        scores = model.predict(batch, batch_size=batch_size, show_progress_bar=False)
+        scores = model.predict(batch, **kwargs)
     out = [0.0] * len(pairs)
     for i, s in zip(order, scores):
         out[i] = float(s)

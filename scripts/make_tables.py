@@ -35,7 +35,8 @@ README = ROOT / "README.md"
 RETRIEVERS = {"bm25": "BM25", "minilm": "MiniLM", "bge-base": "bge-base"}
 REGIMES = {"current": "current", "qonly": "q-only", "history": "history (gold answers)"}
 STAGES = {"hybrid": "BM25 + bge-base (RRF)", "rerank": "hybrid → m3 re-ranker",
-    "rerank-ft-fused": "hybrid → fine-tuned bge-reranker-base"}  # dev-only CSVs allowed
+    "rerank-ft-fused": "hybrid → fine-tuned bge-reranker-base", "rerank-m3ft-fused": "hybrid → fine-tuned m3",
+    "rerank-rr-mix": "hybrid → fine-tuned m3 + ReasonRank-7B (top 20)"}  # dev-only CSVs allowed
 COLORS = {"bm25": "#2a78d6", "minilm": "#eb6834", "bge-base": "#1baf7a"}
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
@@ -61,6 +62,10 @@ COMPARISONS = [
     ("rerank-history", "hybrid-history", "m3 re-ranker vs its own candidates, history"),
     ("rerank-ft-fused-qonly", "hybrid-qonly", "fine-tuned re-ranker vs its own candidates, q-only"),
     ("rerank-ft-fused-qonly", "rerank-qonly", "fine-tuned bge-reranker-base vs unadapted m3, q-only"),
+    ("rerank-m3ft-fused-qonly", "rerank-qonly", "fine-tuning m3, q-only"),
+    ("rerank-m3ft-fused-qonly", "rerank-ft-fused-qonly", "fine-tuned m3 vs fine-tuned bge-reranker-base, q-only"),
+    ("rerank-rr-mix-qonly", "rerank-m3ft-fused-qonly", "ReasonRank-7B on top of fine-tuned m3, q-only"),
+    ("rerank-rr-mix-qonly", "hybrid-qonly", "full re-ranking stack vs its candidates, q-only"),
 ]
 
 CONTEXT = {

@@ -29,7 +29,7 @@ from semeval_reteco.rerank import (
     sample_subset,
     short_name,
 )
-from semeval_reteco.rerank_query import DEFAULT_BUDGET, DEFAULT_MODE, MODES
+from semeval_reteco.rerank_query import DEFAULT_BUDGET, DEFAULT_MODE, MAX_LENGTH, MODES
 
 RUNS_DIR = ROOT / "results" / "runs"
 
@@ -69,6 +69,7 @@ def main():
     parser.add_argument("--name", help="system name for the run files and metrics/<name>.csv")
     parser.add_argument("--fuse-weight", type=float,
     help="fuse with the first stage: weight of the re-ranker in weighted RRF (0..1)")
+    parser.add_argument("--max-length", type=int, default=MAX_LENGTH, help="tokens per (query, document) pair")
     parser.add_argument("--batch-size", type=int, help="default: by model (rerank.BATCH_SIZE), 64 for other models")
     parser.add_argument("--write-subset", metavar="PATH", help="write the train subset (60 turns per depth, seed 0)")
     args = parser.parse_args()
@@ -88,7 +89,7 @@ def main():
     batch_size = args.batch_size or BATCH_SIZE.get(model_key, 64)
     wanted = read_qids(args.qids_file) if args.qids_file else None
 
-    model = load_reranker(args.model)
+    model = load_reranker(args.model, args.max_length)
 
     start = time.time()
     reranked, first, final = {}, {}, {}

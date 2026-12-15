@@ -20,7 +20,7 @@ class StubModel:
         self.calls = 0
         self.batches = []
 
-    def predict(self, pairs, batch_size=64, show_progress_bar=False):
+    def predict(self, pairs, batch_size=64, show_progress_bar=False, activation_fn=None):
         self.calls += len(pairs)
         self.batches.append(list(pairs))
         return [float(doc.split()[0][1:]) for _, doc in pairs]
