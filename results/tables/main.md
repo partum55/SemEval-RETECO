@@ -14,6 +14,7 @@ Macro average over the 11 domains (each domain counts equally, like the leaderbo
 | q-only | bge-base | 0.3222 | 0.2410 | 0.4765 | 0.8076 | 0.3271 | 0.3640 |
 | q-only | BM25 + bge-base (RRF) | 0.3525 | 0.2689 | 0.5171 | 0.8503 | 0.3512 | 0.3852 |
 | q-only | hybrid → m3 re-ranker | 0.4000 | 0.3109 | 0.5605 | 0.8503 | 0.4147 | — |
+| q-only | hybrid → fine-tuned bge-reranker-base | 0.4930 | 0.4017 | 0.6507 | 0.8503 | 0.5121 | — |
 | history (gold answers) | BM25 | 0.4377 | 0.3610 | 0.5639 | 0.8240 | 0.4613 | 0.4543 |
 | history (gold answers) | BM25, grid-selected | 0.4330 | 0.3532 | 0.5647 | 0.8326 | 0.4583 | 0.4573 |
 | history (gold answers) | MiniLM | 0.3413 | 0.2583 | 0.4852 | 0.8014 | 0.3598 | 0.3735 |

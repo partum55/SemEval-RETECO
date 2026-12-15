@@ -10,7 +10,7 @@ there's oil on those parts?" only makes sense if you know the conversation was a
 This repository contains a BM25 baseline, two pre-trained dense retrievers (MiniLM and bge-base) with a FAISS index,
 an evaluation that matches the official scorer, experiments on how to use the conversation history, a first error
 analysis, and the final system: BM25 + bge-base fused by reciprocal rank fusion, re-ranked by a cross-encoder
-(bge-reranker-v2-m3).
+(bge-reranker-base fine-tuned on the training conversations; unadapted bge-reranker-v2-m3 as the untrained baseline).
 
 ## Team
 
@@ -59,7 +59,7 @@ uv run hf download reteco-team/reteco-embeddings --repo-type dataset --local-dir
 uv run pytest
 ```
 
-`uv run pytest` runs 105 tests; the ones that need the data or the vectors are skipped if those are not downloaded.
+`uv run pytest` runs 116 tests; the ones that need the data or the vectors are skipped if those are not downloaded.
 The document vectors were made once with `scripts/encode_corpus.py` and shared, so there is no need to encode
 507k documents again.
 
@@ -98,12 +98,19 @@ uv run python scripts/run_rerank.py --model m3 --first-stage hybrid-history --mo
     --fuse-weight 0.5 --name rerank-history                                  # see results/rerank/experiments.md
 uv run python scripts/latency.py --depths 20 50                              # re-ranking time per turn
 
+uv run python scripts/mine_negatives.py                                      # fine-tuning, GPU: ~12 min on a T4
+uv run --with datasets --with accelerate python scripts/train_reranker.py
+uv run python scripts/run_rerank.py --model <model> --first-stage hybrid-qonly --mode q-all --budget 256 --depth 50 \
+    --fuse-weight 0.7 --name rerank-ft-fused-qonly
+uv run python scripts/finetune_report.py                                     # see results/finetune/report.md
+
 uv run python scripts/sample_errors.py       # picks 30 dev turns for the error analysis
 uv run python scripts/make_tables.py         # all tables and figures; also updates the table in this README
 uv run python scripts/check_official.py      # optional, ~10 min: checks every run with the official tools
 ```
 
-The final system on a new split, from scratch (q-only, no gold answers needed):
+The re-ranking system on a new split, from scratch (q-only, no gold answers needed; it still uses the unadapted m3
+until the fine-tuned weights are in `reteco-team/reranker-ft`):
 `uv run python scripts/predict.py --split test` writes `results/predict/test/<domain>.run`.
 
 Most scripts have a short note at the top saying what they do and what they write. Lint with `uv run ruff check`.
@@ -122,10 +129,11 @@ SemEval-RETECO/
 │   ├── stats.py             bootstrap test: "is A really better than B?"
 │   ├── fusion.py            weighted reciprocal rank fusion of several runs
 │   ├── rerank_query.py      the query text a re-ranker reads (question + recent history)
-│   └── rerank.py            cross-encoder re-ranking of first-stage candidates
+│   ├── rerank.py            cross-encoder re-ranking of first-stage candidates
+│   └── finetune.py          training data for the re-ranker: hard negatives, groups, held-out conversations
 ├── scripts/                 the steps you run (see "How to run")
-├── notebooks/               the Kaggle notebook the re-ranker experiments ran in
-├── tests/                   105 tests (pytest)
+├── notebooks/               the Kaggle notebooks the re-ranker experiments and fine-tuning ran in
+├── tests/                   116 tests (pytest)
 ├── results/                 everything here is made by the scripts
 │   ├── tables/              main results, by depth, by domain, comparisons, context length, error types
 │   ├── figures/             plots used in this README and the slides
@@ -133,6 +141,7 @@ SemEval-RETECO/
 │   ├── bm25/                BM25 baseline and BM25 settings search
 │   ├── dense_grid/          dense query settings search
 │   ├── rerank/              re-ranker experiments, train subset, latency
+│   ├── finetune/            re-ranker fine-tuning: report, training log, dev results
 │   ├── error_analysis/      the 30 sampled turns and their error labels
 │   ├── eda/                 data statistics
 │   └── newest_first/        first newest-first experiment (MiniLM only)
@@ -187,9 +196,10 @@ scores are ordered.
 |---|---|---|---|
 | all-MiniLM-L6-v2 | 22M parameters | 256 tokens | small, fast, a standard first dense model |
 | bge-base-en-v1.5 | 110M parameters | 512 tokens | strong retrieval model for its size, made for search queries, reads longer queries |
-| bge-reranker-v2-m3 | 568M parameters | 512 tokens per pair | cross-encoder re-ranker; the only one we tried that beats its candidates when the query has history |
+| bge-reranker-v2-m3 | 568M parameters | 512 tokens per pair | cross-encoder re-ranker; the only unadapted one we tried that beats its candidates when the query has history |
+| bge-reranker-base, fine-tuned | 278M parameters | 512 tokens per pair | cross-encoder fine-tuned on train with hard negatives from our own top 100 |
 
-All are used as they are, without training ("unadapted"). Documents were
+All except the fine-tuned re-ranker are used as they are, without training ("unadapted"). Documents were
 encoded once; at search time only the query is encoded and FAISS returns the closest documents.
 
 ## How we measure
@@ -235,7 +245,7 @@ picked something other than the default.
 More: [all tables](results/tables/) (by depth, by domain, comparisons, context length, error types),
 [BM25 settings search](results/bm25/grid.md), [dense settings search](results/dense_grid/),
 [context-length figure](results/figures/context_length.png), [re-ranker experiments](results/rerank/experiments.md),
-[re-ranker latency](results/rerank/latency.md).
+[re-ranker latency](results/rerank/latency.md), [fine-tuning](results/finetune/report.md).
 
 ## Conclusions
 
@@ -265,6 +275,10 @@ More: [all tables](results/tables/) (by depth, by domain, comparisons, context l
    beats bge-base by +0.030 (CI above 0), and the m3 re-ranker over the hybrid reaches 0.4000: +0.078 over bge-base
    and +0.048 over its own candidates (CIs above 0), at about 0.8 s per turn on a T4. With the gold-answer history
    the hybrid already gets 0.4551 and the re-ranker adds nothing (+0.001).
+8. **Fine-tuning the re-ranker gives the biggest gain.** bge-reranker-base unadapted makes the ranking worse (0.283
+   vs 0.322 for bge-base); fine-tuned on train with hard negatives it reaches 0.438, and over the hybrid with RRF
+   0.493: +0.093 over the unadapted m3 system (CI [+0.069, +0.116]). It reads all earlier questions, which helps
+   most on the deepest turns (T5+ 0.551 vs 0.306). The choice between the two used dev, seen once for both.
 
 ## Limitations
 
@@ -279,11 +293,10 @@ More: [all tables](results/tables/) (by depth, by domain, comparisons, context l
 - **Top 100 only.** Runs keep 100 documents per turn (the official baseline keeps 1000). This does not change
   nDCG@10 or Recall@100. MRR is computed over these 100.
 - **Small error sample.** 30 turns show which kinds of errors exist, not how often each happens.
-- **No training yet.** All models are used as they are, without fine-tuning on the training conversations.
 
 ## Next steps
 
-- Fine-tune the re-ranker on the training conversations with hard negatives (wrong documents from our own top 100).
+- Fine-tune bge-reranker-v2-m3 the same way and compare it with the fine-tuned bge-reranker-base.
 - An LLM re-ranker over the top 20 of the cross-encoder.
 - A larger error analysis with two annotators.
 

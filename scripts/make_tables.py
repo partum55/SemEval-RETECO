@@ -34,7 +34,8 @@ README = ROOT / "README.md"
 
 RETRIEVERS = {"bm25": "BM25", "minilm": "MiniLM", "bge-base": "bge-base"}
 REGIMES = {"current": "current", "qonly": "q-only", "history": "history (gold answers)"}
-STAGES = {"hybrid": "BM25 + bge-base (RRF)", "rerank": "hybrid → m3 re-ranker"}  # dev-only CSVs allowed
+STAGES = {"hybrid": "BM25 + bge-base (RRF)", "rerank": "hybrid → m3 re-ranker",
+    "rerank-ft-fused": "hybrid → fine-tuned bge-reranker-base"}  # dev-only CSVs allowed
 COLORS = {"bm25": "#2a78d6", "minilm": "#eb6834", "bge-base": "#1baf7a"}
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
@@ -58,6 +59,8 @@ COMPARISONS = [
     ("rerank-qonly", "hybrid-qonly", "m3 re-ranker vs its own candidates, q-only"),
     ("rerank-history", "bm25-history", "m3 re-ranker vs best single retriever, history"),
     ("rerank-history", "hybrid-history", "m3 re-ranker vs its own candidates, history"),
+    ("rerank-ft-fused-qonly", "hybrid-qonly", "fine-tuned re-ranker vs its own candidates, q-only"),
+    ("rerank-ft-fused-qonly", "rerank-qonly", "fine-tuned bge-reranker-base vs unadapted m3, q-only"),
 ]
 
 CONTEXT = {

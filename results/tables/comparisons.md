@@ -23,3 +23,5 @@ Paired difference in macro nDCG@10, 10,000 bootstrap resamples of whole conversa
 | m3 re-ranker vs its own candidates, q-only | `rerank-qonly` | `hybrid-qonly` | +0.0475 | [+0.0286, +0.0668] | A better |
 | m3 re-ranker vs best single retriever, history | `rerank-history` | `bm25-history` | +0.0180 | [-0.0082, +0.0436] | no clear difference |
 | m3 re-ranker vs its own candidates, history | `rerank-history` | `hybrid-history` | +0.0006 | [-0.0152, +0.0153] | no clear difference |
+| fine-tuned re-ranker vs its own candidates, q-only | `rerank-ft-fused-qonly` | `hybrid-qonly` | +0.1405 | [+0.1148, +0.1666] | A better |
+| fine-tuned bge-reranker-base vs unadapted m3, q-only | `rerank-ft-fused-qonly` | `rerank-qonly` | +0.0930 | [+0.0690, +0.1163] | A better |
